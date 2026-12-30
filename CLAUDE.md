@@ -12,8 +12,10 @@ Rahul's local video cutter. Reply to him in short, simple English.
 
 ## Locked versions
 
-Rahul wants versions always locked. `requirements.txt` pins every package with `==`, and `LOCKED_MODEL` pins the speech model. Never loosen them. To update one, test the whole app, then save a new version.
+Rahul wants versions always locked. `program/requirements.txt` pins every package with `==`, and `LOCKED_MODEL` pins the speech model. Never loosen them. To update one, test the whole app, then save a new version.
 
 ## How it fits together
 
-The desktop icon runs `Clean Video.pyw`, which runs `app.py` (local server on 127.0.0.1, `home.html`). It opens a video with `clean_video.prepare` and serves `editor.html` through `editor.py`. Rahul plans to put this folder on GitHub: never add videos or `editor-files` to it.
+All code is in `program/`. The main folder has only what Rahul clicks or reads, his video folders, and the files shared by all versions. Versions 1 and 2 are older and keep their code in the main folder, so `Clean Video.pyw` and `change_version.py` must support both layouts, and `app.ico` must stay in the main folder.
+
+The desktop icon runs `Clean Video.pyw`, which runs `program/app.py` (local server on 127.0.0.1, `home.html`). It opens a video with `clean_video.prepare` and serves `editor.html` through `editor.py`. Rahul plans to put this folder on GitHub: never add videos or `editor-files` to it.

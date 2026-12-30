@@ -4,5 +4,5 @@ if "%~1"=="" (
   pause
   exit /b 1
 )
-py "%~dp0clean_video.py" "%~1"
+py "%~dp0program\clean_video.py" "%~1"
 pause

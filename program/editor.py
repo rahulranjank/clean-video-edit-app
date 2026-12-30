@@ -200,7 +200,7 @@ def handler(ed):
                     left -= len(chunk)
 
         def do_GET(self):
-            self.go({"/": lambda: self.reply(200, (cv.TOOL / "editor.html").read_bytes(), "text/html"),
+            self.go({"/": lambda: self.reply(200, (cv.PROGRAM / "editor.html").read_bytes(), "text/html"),
                      "/data": lambda: self.reply(200, ed.data()),
                      "/app.ico": lambda: self.reply(200, (cv.TOOL / "app.ico").read_bytes(), "image/x-icon"),
                      "/status": lambda: self.reply(200, {"preview": ed.preview_state, "job": ed.job}),

@@ -33,27 +33,46 @@ The first video also downloads the speech model (about 1.6 GB). This happens onc
    git config --global user.email "your-email"
    ```
 
-Every package and the speech model are locked to exact versions (`requirements.txt`, and `LOCKED_MODEL` in `clean_video.py`), so each laptop gets the same tested app.
+Every package and the speech model are locked to exact versions (`program/requirements.txt`, and `LOCKED_MODEL` in `program/clean_video.py`), so each laptop gets the same tested app.
 
 ## Use
 
 Choose a video, check the lines, press **Make my video**, then **Download**. More help is in `HOW_TO_USE.txt`.
 
-It is set for Hindi and Hinglish. For English, change `LANGUAGE` at the top of `clean_video.py`.
+It is set for Hindi and Hinglish. For English, change `LANGUAGE` at the top of `program/clean_video.py`.
 
 ## What is not on GitHub
 
 Your recordings, finished videos and choices (`raw-videos`, `finished-videos`, `editor-files`) stay on the laptop. `.gitignore` keeps them out.
 
-## Files
+## Folders
+
+```text
+clean-video-tool
+├── Clean Video.pyw           starts the app (the desktop icon opens this)
+├── 1_INSTALL_App.bat         first setup
+├── 2_DROP_VIDEO_HERE.bat     the old way, without the app window
+├── 3_DELETE_OLD_VIDEOS.bat   clear finished videos
+├── 4_CHANGE_VERSION.bat      go back to an older version
+├── HOW_TO_USE.txt            simple help
+├── raw-videos/               your recordings
+├── finished-videos/          your clean videos
+├── editor-files/             your choices and previews (made by the app)
+├── program/                  the code
+└── versions/                 saved versions, never edit these
+```
+
+`app.ico` (the icon) and `change_version.py` (used by `4_CHANGE_VERSION.bat`) stay in the main folder because every version shares them. Versions 1 and 2 have no `program` folder: if you go back to one, its code sits in the main folder.
+
+Inside `program`:
 
 | File | What it does |
 | --- | --- |
-| `Clean Video.pyw` | What the icon starts |
 | `app.py`, `home.html` | The app window and the list of videos |
 | `editor.py`, `editor.html` | The editor page |
 | `clean_video.py` | Listening, choosing takes, cutting and joining. Settings are at the top |
 | `takes.py` | The rules for choosing the first cut |
-| `change_version.py`, `versions/` | Go back to an older version of the tool |
+| `delete_old_videos.py` | Clears finished videos |
+| `install.py`, `requirements.txt` | Setup, and the exact package versions |
 
 The page font is Mukta by Ek Type (SIL Open Font License 1.1).

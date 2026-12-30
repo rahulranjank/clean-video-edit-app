@@ -3,7 +3,8 @@ import os, subprocess, sys
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
-sys.path.insert(0, str(TOOL))
+CODE = TOOL / "program" if (TOOL / "program" / "app.py").exists() else TOOL     # versions 1 and 2 have no program folder
+sys.path.insert(0, str(CODE))
 os.chdir(TOOL)
 
 
@@ -25,7 +26,7 @@ class Quiet(subprocess.Popen):
         super().__init__(*a, **k)
 
 
-if not (TOOL / "app.py").exists():
+if not (CODE / "app.py").exists():
     tell("The version you are using has no app window.\n\nDrag your video onto 2_DROP_VIDEO_HERE.bat, "
          "or choose a newer version with 4_CHANGE_VERSION.bat.")
 else:

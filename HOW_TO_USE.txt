@@ -40,5 +40,5 @@ GOOD TO KNOW
 - The app copies your video into raw-videos. Your original is not changed.
 - If you move this folder, run 1_INSTALL_App.bat again to fix the icon.
 - English video or slow PC: change LANGUAGE or MODEL at the top of
-  clean_video.py (open it with Notepad).
+  program\clean_video.py (open it with Notepad).
 - 2_DROP_VIDEO_HERE.bat is the old way, without the app window.

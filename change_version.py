@@ -10,11 +10,14 @@ from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
 STORE = TOOL / "versions"
+CODE = TOOL / "program"                                   # versions 1 and 2 have their code in the main folder instead
 OWN = {"change_version.py", "4_CHANGE_VERSION.bat"}      # these stay the same in every version
 
 
 def now_files():
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(TOOL.iterdir())
+    places = [TOOL, CODE] if CODE.is_dir() else [TOOL]
+    return {p.relative_to(TOOL).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for place in places for p in sorted(place.iterdir())
             if p.is_file() and p.suffix.lower() in {".py", ".html", ".bat", ".txt"} and p.name not in OWN}
 
 
@@ -42,6 +45,7 @@ def save(note):
         shutil.rmtree(part)
     part.mkdir(parents=True)
     for name in files:
+        (part / name).parent.mkdir(exist_ok=True)
         shutil.copyfile(TOOL / name, part / name)
     about = {"number": n, "date": time.strftime("%d %b %Y"), "note": note, "files": files}
     (part / "about.json").write_text(json.dumps(about, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -64,12 +68,16 @@ def use(n):
         save("Changes saved before switching")
     old = now_files()
     for name in v["files"]:                         # copy everything first, then swap
+        (TOOL / name).parent.mkdir(exist_ok=True)
         shutil.copyfile(v["folder"] / name, TOOL / (name + ".new"))
     for name in v["files"]:
         os.replace(TOOL / (name + ".new"), TOOL / name)
     for name in set(old) - set(v["files"]):         # belongs to another version, where it is saved
         (TOOL / name).unlink()
-    shutil.rmtree(TOOL / "__pycache__", ignore_errors=True)
+    for place in (TOOL, CODE):
+        shutil.rmtree(place / "__pycache__", ignore_errors=True)
+    if CODE.is_dir() and not any(CODE.iterdir()):
+        CODE.rmdir()
     (STORE / "in-use.txt").write_text(str(n))
     print(f"\nDone. You are now using Version {n}.")
 

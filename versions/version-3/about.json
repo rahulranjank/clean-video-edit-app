@@ -1,0 +1,20 @@
+{
+ "number": 3,
+ "date": "30 Dec 2026",
+ "note": "Tidy folders: all code is now in the program folder",
+ "files": {
+  "1_INSTALL_App.bat": "9670d8b51d6b5bbe51a832a81e66e1c261c08866f946bf411614c371fe4090ff",
+  "2_DROP_VIDEO_HERE.bat": "06e0b171f89180e30e180e76ca48d3af10bb17dff8ae88e072913a5995c0f412",
+  "3_DELETE_OLD_VIDEOS.bat": "698612102067512ea8ed67fe48ad479b3ad09ff089b7dfc0eaa9a47793c2e37f",
+  "HOW_TO_USE.txt": "5c0056b6e01e5b130a064bcfdd84dedd9df5b3ce9c568446986cbbde3f662c49",
+  "program/app.py": "c0670ecdffe8be234c3494591a13161adea1fa694cebe569fc26d0ab35423875",
+  "program/clean_video.py": "5ccb16990ccd8f38742079ca2bfa473e3b715b636d00215c21d9e32384bd6807",
+  "program/delete_old_videos.py": "eebdc96b99ef5d6e675e47bbb7f24ad066738a0605bef367627839e877b37b76",
+  "program/editor.html": "3416422d74de2cce9b149d660112910e69a1de6f5c5a1615adbe7dca7399dbee",
+  "program/editor.py": "be39d7e7cf084f6a0adfe8962b3e47c951137a618c5839757b567b9bc167d501",
+  "program/home.html": "683b4d9333cdd6ede76e1b4a4a4d624bdb06375ce4c198d6d4f1d04384c33a04",
+  "program/install.py": "10869ebe0749663b425511a0bd02c0ce83644531796daa0e85ece0c0868cc5cf",
+  "program/requirements.txt": "198dd61d901019a51075459ac21ff0e140940a4785e404395bf1f2793d14e13f",
+  "program/takes.py": "f5e1f363472dd81047c82c3cd622449f7b37a9c72293a828ba24fa393cc11579"
+ }
+}

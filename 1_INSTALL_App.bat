@@ -8,5 +8,5 @@ if errorlevel 1 (
   exit /b 1
 )
 py -3.14 -c "" >nul 2>nul
-if errorlevel 1 (py "%~dp0install.py") else (py -3.14 "%~dp0install.py")
+if errorlevel 1 (py "%~dp0program\install.py") else (py -3.14 "%~dp0program\install.py")
 pause

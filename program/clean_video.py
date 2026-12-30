@@ -1,8 +1,8 @@
 """Clean Video Tool - turns a raw talking video into a clean cut, on your own PC.
 Vertical stays vertical and wide stays wide.
 
-    py clean_video.py "my video.MOV"          find takes, then open the editor in your browser
-    py clean_video.py "my video.MOV" --auto   make the video at once with the tool's own choice
+    py program\\clean_video.py "my video.MOV"          find takes, then open the editor in your browser
+    py program\\clean_video.py "my video.MOV" --auto   make the video at once with the tool's own choice
 
 It never overwrites the raw video, and only cuts the voice (10 ms fade at each cut).
 """
@@ -32,7 +32,8 @@ SOLID = 9                # smallest solid shape that counts, in 1/8 pixels
 MAX_CLASH = 0.30         # if more of the picture than this clashes, use a plain cut
 MAX_FACE = 0.02          # the same for the upper part, where the face is
 WIDTH, HEIGHT = 1080, 1920   # set from the video in main()
-TOOL = Path(__file__).resolve().parent
+PROGRAM = Path(__file__).resolve().parent      # the code
+TOOL = PROGRAM.parent                          # the main folder, with your videos
 DEFAULTS = {"smooth": SMOOTH, "pause": PAD_AFTER, "match": True, "bright": 1.0, "colour": 1.0}
 
 
@@ -389,7 +390,39 @@ def make_join(ff, video, p, q, num, den, o, vf, morph):
     j["clash"], j["face"] = float(bad.mean()), float(bad[:int(bad.shape[0] * 0.55)].mean())
     if j["clash"] <= MAX_CLASH and j["face"] <= MAX_FACE:
         j["half"] = want
+    elif o["match"]:
+        return second_try(ff, video, p, q, num, den, o, vf, morph, j)
     return j                                        # otherwise a plain cut, still at the best matching pose
+
+
+def second_try(ff, video, p, q, num, den, o, vf, morph, j):
+    """The best match on small pictures would be a plain cut. Look again, at full size, for the moment
+    where the head fits best. It may start a few frames before the last word ends, because the head
+    often moves away right after it. Returns j unchanged if nothing fits."""
+    fps = num / den
+    wo = min(j["wo"] + max(1, round(0.13 * fps)), (p["b"] - p["a"]) // 2)
+    wi, start, stop = j["wi"], p["b"] - wo, q["a"] + j["wi"]
+    step = max(1, round(fps / 15))
+    o_lo, o_hi = start + max(1, wo // 4), max(p["b"], min(j["hi"] - 1, p["b"] + round(0.4 * fps)))
+    i_lo, i_hi = min(q["a"], max(j["lo"], stop - 5 * wi)), stop - (wi + 1) // 2
+    outs, ins = list(range(o_lo, o_hi + 1, step))[:10], list(range(i_hi, i_lo - 1, -step))[:10][::-1]
+    into = [f.copy() for f in pick_frames(ff, video, ins, num, den, vf)]
+    best = None
+    for x, a in zip(outs, pick_frames(ff, video, outs, num, den, vf)):
+        for y, b in zip(ins, into):
+            bad = morph.clash(a, b, morph.flow(b, a), morph.flow(a, b))
+            clash, face = float(bad.mean()), float(bad[:int(bad.shape[0] * 0.55)].mean())
+            if clash > MAX_CLASH or face > MAX_FACE:
+                continue
+            rush = max(1, (x - start) / wo) + max(1, (stop - y) / wi) - 2
+            cost = 10 * face + clash + 0.01 * rush
+            if best is None or cost < best[0]:
+                best = (cost, x, y, clash, face)
+    if best:
+        j.update(wo=wo, out=best[1], clash=best[3], face=best[4],
+                 half=min(round(o["smooth"] * fps / 2), wo, wi))
+        j["in"] = best[2]
+    return j
 
 
 def out_frame(j, t):

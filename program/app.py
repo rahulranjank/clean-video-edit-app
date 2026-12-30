@@ -185,14 +185,14 @@ def handler(app):
             return (parse_qs(urlparse(self.path).query).get(k) or [""])[0]
 
         def go(self, routes):
-            page = lambda name: lambda: self.reply(200, (cv.TOOL / name).read_bytes(), "text/html")
+            page = lambda name: lambda: self.reply(200, (cv.PROGRAM / name).read_bytes(), "text/html")
             if self.command == "GET":
                 mine = {"/": page("home.html"), "/edit": page("editor.html") if app.ed else self.to_home,
                         "/videos": lambda: self.reply(200, {"videos": app.videos(), "open": app.prep, "all": [
                             {"n": len(g), "size": sum(p.stat().st_size for p in g)} for g in app.everything()]}),
                         "/prepare": lambda: self.reply(200, app.status()), "/alive": self.alive,
                         "/fonts.css": lambda: self.reply(200, "".join(re.findall(r"@font-face\{[^}]*\}", (
-                            cv.TOOL / "editor.html").read_text(encoding="utf-8"))).encode(), "text/css"),
+                            cv.PROGRAM / "editor.html").read_text(encoding="utf-8"))).encode(), "text/css"),
                         "/thumb": self.thumb,
                         "/get": self.get_finished}
             else:

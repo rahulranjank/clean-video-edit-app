@@ -2,7 +2,8 @@
 import os, subprocess, sys
 from pathlib import Path
 
-TOOL = Path(__file__).resolve().parent
+PROGRAM = Path(__file__).resolve().parent
+TOOL = PROGRAM.parent
 SHORTCUT = r"""
 $shell = New-Object -ComObject WScript.Shell
 foreach ($place in 'Desktop', 'Programs') {
@@ -22,10 +23,10 @@ def main():
         sys.exit(f"This laptop has Python {sys.version_info[0]}.{sys.version_info[1]}. The app needs Python 3.14 (64-bit).\n"
                  "Get it from https://www.python.org/downloads/ and run this file again.")
     print("Installing what the app needs. This can take a few minutes...\n")
-    if subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(TOOL / "requirements.txt")]).returncode:
+    if subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(PROGRAM / "requirements.txt")]).returncode:
         sys.exit("\nSetup did NOT finish. Check your internet and read the error above.")
     if os.name != "nt":
-        print("\nReady. Start the app with: python3 app.py")
+        print("\nReady. Start the app with: python3 program/app.py")
         return
     windowed = Path(sys.executable).with_name("pythonw.exe")
     env = dict(os.environ, CV_PYTHON=str(windowed if windowed.exists() else sys.executable), CV_FOLDER=str(TOOL),

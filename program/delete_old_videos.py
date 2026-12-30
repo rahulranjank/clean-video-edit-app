@@ -4,7 +4,7 @@ It asks once. A recording that has no finished video yet is always kept."""
 import ctypes, os, re, sys
 from pathlib import Path
 
-TOOL = Path(__file__).resolve().parent
+TOOL = Path(__file__).resolve().parent.parent
 RAW, WORK, DONE = TOOL / "raw-videos", TOOL / "editor-files", TOOL / "finished-videos"
 VIDEOS = {".mov", ".mp4", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".3gp"}
 HELPER = re.compile(r"(.+)_(?:words\.json|edit\.json|edit\.json\.part|cuts\.txt)$")
