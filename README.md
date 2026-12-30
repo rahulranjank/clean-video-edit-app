@@ -6,7 +6,7 @@ Your videos never leave the laptop. After the first setup it also works without 
 
 ## Install on any Windows laptop
 
-1. Install [Python](https://www.python.org/downloads/) (3.10 or newer) and [Git](https://git-scm.com/downloads/).
+1. Install [Python](https://www.python.org/downloads/) 3.14, 64-bit (3.12 and 3.13 also work) and [Git](https://git-scm.com/downloads/).
 2. Get this folder: `git clone <this repository>`, or on GitHub press **Code**, then **Download ZIP**, and unzip it.
 3. Put the folder where it can stay, then double-click `1_INSTALL_App.bat`.
 4. Double-click the **Clean Video** icon on your desktop.
@@ -32,6 +32,8 @@ The first video also downloads the speech model (about 1.6 GB). This happens onc
    git config --global user.name "Your Name"
    git config --global user.email "your-email"
    ```
+
+Every package and the speech model are locked to exact versions (`requirements.txt`, and `LOCKED_MODEL` in `clean_video.py`), so each laptop gets the same tested app.
 
 ## Use
 

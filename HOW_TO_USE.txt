@@ -2,7 +2,7 @@ CLEAN VIDEO
 For any video where you talk. Vertical stays vertical, wide stays wide.
 
 FIRST TIME ON A LAPTOP
-1. Install Python from https://www.python.org/downloads/
+1. Install Python 3.14 (64-bit) from https://www.python.org/downloads/
 2. Double-click 1_INSTALL_App.bat (needs internet).
    It puts the "Clean Video" icon on your desktop.
 

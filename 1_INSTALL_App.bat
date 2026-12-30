@@ -7,5 +7,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-py "%~dp0install.py"
+py -3.14 -c "" >nul 2>nul
+if errorlevel 1 (py "%~dp0install.py") else (py -3.14 "%~dp0install.py")
 pause

@@ -23,6 +23,7 @@ SMOOTH = 0.30            # length of the smooth join. 0 = plain cut
 SHORT_SIDE = 1080        # 1080 = Full HD, vertical or wide. The shape follows your video
 QUALITY = 17             # lower = better quality and bigger file
 # --------------------------------------------------------------------
+LOCKED_MODEL = {"deepdml/faster-whisper-large-v3-turbo-ct2": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8"}   # exact copy
 FIRST_CUT = 2            # goes up when the automatic choice changes
 SPEED = "veryfast"       # "medium" = smaller file, but much slower to save
 LIMITS = {"smooth": (0.0, 0.4), "pause": (0.1, 0.8), "bright": (0.5, 1.5), "colour": (0.5, 1.5)}
@@ -103,7 +104,8 @@ def transcribe(ff, wav, duration, say=lambda step, part=0.0: None):
                                                      min_speech_duration_ms=150, max_speech_duration_s=27))
     say("model")
     print("Loading the speech model (the first time it downloads about 1.6 GB)...")
-    model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=min(8, max(4, (os.cpu_count() or 4) // 2)))
+    model = WhisperModel(MODEL, revision=LOCKED_MODEL.get(MODEL), device="cpu", compute_type="int8",
+                         cpu_threads=min(8, max(4, (os.cpu_count() or 4) // 2)))
     window, pad_or_trim = [3000], getattr(inside, "pad_or_trim", None)
     if pad_or_trim:                                 # short pieces need only half of the model's 30 seconds
         inside.pad_or_trim = lambda x, length=3000, **k: pad_or_trim(x, min(length, window[0]), **k)

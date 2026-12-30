@@ -10,6 +10,10 @@ Rahul's local video cutter. Reply to him in short, simple English.
 - To go back or forward: `python3 change_version.py --use N`, or Rahul double-clicks `4_CHANGE_VERSION.bat`.
 - Shared by all versions, not saved in them: `change_version.py`, `4_CHANGE_VERSION.bat`, `Clean Video.pyw`, `app.ico`, `README.md`, `.gitignore`, `.gitattributes` and this file.
 
+## Locked versions
+
+Rahul wants versions always locked. `requirements.txt` pins every package with `==`, and `LOCKED_MODEL` pins the speech model. Never loosen them. To update one, test the whole app, then save a new version.
+
 ## How it fits together
 
 The desktop icon runs `Clean Video.pyw`, which runs `app.py` (local server on 127.0.0.1, `home.html`). It opens a video with `clean_video.prepare` and serves `editor.html` through `editor.py`. Rahul plans to put this folder on GitHub: never add videos or `editor-files` to it.

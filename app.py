@@ -156,8 +156,9 @@ def model_bytes():
     """How much of the speech model is on the disk."""
     try:
         from huggingface_hub.constants import HF_HUB_CACHE
-        blobs = Path(HF_HUB_CACHE) / ("models--" + cv.MODEL.replace("/", "--")) / "blobs"
-        return sum(p.stat().st_size for p in blobs.iterdir())
+        model = Path(HF_HUB_CACHE) / ("models--" + cv.MODEL.replace("/", "--"))
+        return sum(p.stat().st_size for d in ("blobs", "snapshots") for p in (model / d).rglob("*")
+                   if p.is_file() and not p.is_symlink())
     except Exception:
         return 0
 

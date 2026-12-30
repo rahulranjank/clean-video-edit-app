@@ -18,8 +18,9 @@ foreach ($place in 'Desktop', 'Programs') {
 
 
 def main():
-    if sys.version_info < (3, 10):
-        sys.exit("Python 3.10 or newer is needed. Get it from https://www.python.org/downloads/")
+    if not (3, 12) <= sys.version_info[:2] <= (3, 14) or sys.maxsize < 2 ** 32:
+        sys.exit(f"This laptop has Python {sys.version_info[0]}.{sys.version_info[1]}. The app needs Python 3.14 (64-bit).\n"
+                 "Get it from https://www.python.org/downloads/ and run this file again.")
     print("Installing what the app needs. This can take a few minutes...\n")
     if subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(TOOL / "requirements.txt")]).returncode:
         sys.exit("\nSetup did NOT finish. Check your internet and read the error above.")

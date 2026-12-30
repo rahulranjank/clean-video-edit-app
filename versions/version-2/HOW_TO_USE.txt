@@ -1,0 +1,44 @@
+CLEAN VIDEO
+For any video where you talk. Vertical stays vertical, wide stays wide.
+
+FIRST TIME ON A LAPTOP
+1. Install Python 3.14 (64-bit) from https://www.python.org/downloads/
+2. Double-click 1_INSTALL_App.bat (needs internet).
+   It puts the "Clean Video" icon on your desktop.
+
+EVERY VIDEO
+1. Double-click the Clean Video icon.
+2. Click "Choose video", or drop your video into the window.
+   The first video also downloads the speech model (about 1.6 GB).
+   The app then listens to every take. This takes a few minutes.
+3. The first cut is already clean. If you want, click Keep or Drop on
+   any line. Every change saves by itself.
+4. Play your cut to check it, then click "Make my video".
+5. Click "Download", or open the finished videos folder.
+6. Close the window. The app closes by itself.
+
+IN THE EDITOR
+- Picture: brightness and colour are on the right.
+- Trim: click Trim on a line, then drag the two yellow edges.
+- "To check" lines: there is sound, but no words were found. Play them,
+  because a good take can be hiding there.
+- Keys: Up / Down = choose a line, Space = play, K = keep, D = drop,
+  Ctrl+Z = undo.
+- The arrow at the top left goes back to your list of videos.
+
+START FRESH WITH A NEW VIDEO
+Click "Delete all and start fresh" at the top of your list. It shows what will
+go, then removes all recordings, finished videos and helper files. Download
+the finished videos you want to keep first.
+To remove only one video, click Delete next to it.
+
+GO BACK TO AN OLDER VERSION OF THE TOOL
+Close the app, double-click 4_CHANGE_VERSION.bat and type the version
+number. Your videos and choices are not touched.
+
+GOOD TO KNOW
+- The app copies your video into raw-videos. Your original is not changed.
+- If you move this folder, run 1_INSTALL_App.bat again to fix the icon.
+- English video or slow PC: change LANGUAGE or MODEL at the top of
+  clean_video.py (open it with Notepad).
+- 2_DROP_VIDEO_HERE.bat is the old way, without the app window.

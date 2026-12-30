@@ -1,0 +1,20 @@
+{
+ "number": 2,
+ "date": "30 Dec 2026",
+ "note": "All package versions and the speech model locked",
+ "files": {
+  "1_INSTALL_App.bat": "c8c6af0032f45a0bb3c7af7e3eec28fb35ecef5274f0778d8543331d5557ae07",
+  "2_DROP_VIDEO_HERE.bat": "eecddc900f5242cad12bd6d10db5db5ecb3edbe53926a39ea8ad52baeb20ce6c",
+  "3_DELETE_OLD_VIDEOS.bat": "dcba69d92c6f5804240a334f8e63c670aeaa9b84c3cdd34e9519ca6872f8eb7e",
+  "HOW_TO_USE.txt": "dbb21f7fd6cc90bc93ce9f0a9e5050ea8b86aa9741fe096850716895e23ce327",
+  "app.py": "ad43de97ad59669d62861329d44b9aa2b9527e074f25457b7d4faa700c45476a",
+  "clean_video.py": "a97dcffda3ccf45b479633c366aeb7e5db9cf590ecd1cb313566fe53376697dc",
+  "delete_old_videos.py": "940351724ab58d05b908dc04c044ad4171a58c0ef1b5cbeb6ec8ad29e60b58a8",
+  "editor.html": "3416422d74de2cce9b149d660112910e69a1de6f5c5a1615adbe7dca7399dbee",
+  "editor.py": "19f15505acbe08b7dd90ce3b2eab6358982a73828d8c42401e6847a58fdf3a85",
+  "home.html": "683b4d9333cdd6ede76e1b4a4a4d624bdb06375ce4c198d6d4f1d04384c33a04",
+  "install.py": "0e0abcc427fea1986ac2f9bfcd2cc1ed63a8d1139103f0407c52287b1b56014f",
+  "requirements.txt": "198dd61d901019a51075459ac21ff0e140940a4785e404395bf1f2793d14e13f",
+  "takes.py": "f5e1f363472dd81047c82c3cd622449f7b37a9c72293a828ba24fa393cc11579"
+ }
+}
