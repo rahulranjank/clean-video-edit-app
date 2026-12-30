@@ -20,6 +20,9 @@ EVERY VIDEO
 IN THE EDITOR
 - Picture: brightness and colour are on the right.
 - Trim: click Trim on a line, then drag the two yellow edges.
+- Joins: green = smooth, red = may look abrupt. Click "Fix with small zoom",
+  or "Watch and fix" to see it and choose: automatic, small zoom, plain cut,
+  a longer pause, or another take. The "Joins" tab shows all of them.
 - "To check" lines: there is sound, but no words were found. Play them,
   because a good take can be hiding there.
 - Keys: Up / Down = choose a line, Space = play, K = keep, D = drop,

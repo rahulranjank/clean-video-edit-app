@@ -1,6 +1,7 @@
 """The editor page for the Clean Video Tool. It runs only on this computer (address 127.0.0.1)."""
-import json, os, re, secrets, subprocess, tempfile, threading, traceback, webbrowser
+import hashlib, json, os, re, secrets, subprocess, tempfile, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import __main__ as main_module
@@ -18,12 +19,16 @@ def clean_opts(raw, base):
 
 
 def clean_rows(raw, duration):
+    def own(r, k):                                  # a setting of one join, or None = the same as all
+        lo, hi = cv.JOIN_LIMITS[k]
+        return round(min(hi, max(lo, float(r[k]))), 3) if r.get(k) else None
     rows = []
     for r in raw:
         s, e = max(0.0, float(r["s"])), min(duration, float(r["e"]))
         rows.append({"id": str(r["id"])[:20], "s": round(s, 2), "e": round(e, 2), "text": str(r.get("text", ""))[:3000],
                      "keep": bool(r["keep"]), "why": str(r.get("why", ""))[:40], "group": str(r.get("group", ""))[:20],
-                     "hard": bool(r.get("hard")), "split": bool(r.get("split"))})
+                     "hard": bool(r.get("hard")), "split": bool(r.get("split")),
+                     **{k: own(r, k) for k in cv.JOIN_LIMITS}})
     return rows
 
 
@@ -44,6 +49,9 @@ class Editor:
         self.job = {"state": "idle", "part": 0.0, "file": "", "error": "", "seconds": 0}
         self.stop = threading.Event()
         self.closed, self.maker = False, None
+        self.known, self.todo, self.checking = {}, {}, None      # joins worked out, joins still to do
+        self.heavy, self.hurry, self.wake = threading.RLock(), 0, threading.Event()
+        threading.Thread(target=self.checker, daemon=True).start()
 
     # ---- small copy of the video that every browser can play ----
     def make_preview(self):
@@ -59,7 +67,7 @@ class Editor:
         part = self.preview.with_suffix(".part.mp4")
         cmd = [self.ff, "-y", "-v", "error", "-progress", "pipe:1", "-i", str(self.video), "-map", "0:v:0", "-map", "0:a:0",
                "-vf", ",".join(f), "-af", "aresample=async=1:first_pts=0", "-ar", "48000", "-c:v", "libx264", "-preset",
-               "veryfast", "-crf", "24", "-g", "10", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(part)]
+               "ultrafast", "-crf", "24", "-g", "10", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(part)]
         try:
             with tempfile.TemporaryFile() as err:
                 p = self.maker = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, text=True)
@@ -87,13 +95,141 @@ class Editor:
         if self.maker and self.maker.poll() is None:
             self.maker.kill()
             self.maker.wait()
+        self.stop.set()
+        self.wake.set()
+        if self.heavy.acquire(timeout=20):          # the join check lets go of the video
+            self.heavy.release()
+
+    # ---- join check: is every join smooth, or may it look abrupt? ----
+    def join_key(self, p, q):
+        return tuple(x[k] for x in (p, q) for k in ("a", "b", "s", "e", "lo", "hi")) + (self.opts["match"],)
+
+    def decide(self, p, q, stop=None):
+        """Work out one join, or take it from the ones done before. The final video uses the same answer."""
+        key = self.join_key(p, q)
+        if not cv.is_smooth(q, self.opts):
+            return cv.make_join(self.ff, self.video, p, q, self.num, self.den, self.opts, "", None)
+        if key not in self.known:
+            o = dict(self.opts, bright=self.default_bright, colour=1.0)
+            vf = cv.video_filter(self.num, self.den, self.hdr, o)
+            self.known[key] = cv.make_join(self.ff, self.video, p, q, self.num, self.den, o, vf, cv.Morph(), stop)
+        return cv.set_length(dict(self.known[key]), q["smooth"], self.fps)
+
+    def join_state(self, p, q, first=False):
+        if q["hard"]:
+            return "plain"
+        if q["zoom"]:
+            return "zoom"
+        if not cv.is_smooth(q, self.opts):
+            return "plain"
+        key = self.join_key(p, q)
+        if key in self.known:
+            return self.known[key].get("state") or ("smooth" if self.known[key]["fits"] else "abrupt")
+        if first or key not in self.todo:
+            old = {} if first else self.todo
+            self.todo = {**old, key: (p, q), **({k: v for k, v in self.todo.items() if k != key} if first else {})}
+        self.wake.set()
+        return "wait"
+
+    def checker(self):
+        """Works in the background, and steps aside when you watch a join or make the video."""
+        while not self.closed:
+            self.wake.wait()
+            if self.closed:
+                return
+            if self.hurry or self.job["state"] == "working" or not self.preview_state["ready"] and not self.preview_state["error"]:
+                threading.Event().wait(0.3)
+                continue
+            with self.lock:
+                key = next(iter(self.todo), None)
+                if key is None:
+                    self.wake.clear()
+                    continue
+                p, q = self.todo[key]
+            try:
+                with self.heavy:
+                    self.decide(p, q, lambda: self.closed or self.hurry or self.job["state"] == "working")
+            except cv.Stopped:
+                continue
+            except BaseException:                   # never let one join stop the others
+                if self.closed:
+                    return
+                traceback.print_exc()
+                self.known[key] = {"state": "unknown", "fits": False, "half": 0, "wo": 0, "wi": 0, "out": p["b"], "in": q["a"],
+                                   "p": p["b"], "q": q["a"], "hi": p["b"], "lo": q["a"], "clash": 0.0, "face": 0.0}
+            with self.lock:
+                self.todo.pop(key, None)
+
+    def joins(self, pieces, fresh=False):
+        if fresh:                                   # the lines changed: forget joins that are gone
+            self.todo = {}
+        return [{"id": q["ids"][0], "before": p["ids"][-1], "state": self.join_state(p, q)} for p, q in zip(pieces, pieces[1:])]
+
+    def joins_now(self):
+        with self.lock:
+            return {"joins": self.joins(cv.plan(self.rows, self.length, self.fps, self.opts))}
+
+    def find_join(self, rows, line):
+        pieces = cv.plan(rows, self.length, self.fps, self.opts)
+        n = next((n for n, x in enumerate(pieces) if n and x["ids"][0] == line), None)
+        if n is None:
+            raise ValueError("There is no join before this line any more.")
+        return pieces, n
+
+    def clip(self, body):
+        """A short video of one join, made exactly like the final video."""
+        with self.lock:
+            pieces, n = self.find_join(self.rows, str(body["id"]))
+            if self.job["state"] == "working":
+                raise ValueError("Wait until your video is finished.")
+            opts, side = dict(self.opts), round(1.3 * self.fps)
+        p, q = pieces[n - 1], pieces[n]
+        name = hashlib.sha256(repr((self.join_key(p, q), q["hard"], q["zoom"], q["smooth"], opts)).encode()).hexdigest()[:20] + ".mp4"
+        folder = Path(self.tmp) / "joins"
+        folder.mkdir(exist_ok=True)
+        if not (folder / name).exists():
+            self.hurry += 1
+            try:
+                with self.heavy:
+                    if not (folder / name).exists():
+                        halt = lambda: self.closed or self.job["state"] == "working"
+                        j = self.decide(p, q, halt)
+                        short = [dict(p, a=max(p["a"], p["b"] - side)), dict(q, b=min(q["b"], q["a"] + side), full=q["b"] - q["a"])]
+                        cv.render(self.ff, self.video, self.audio, short, self.num, self.den, self.total, self.hdr,
+                                  folder / name, folder, opts, lambda x: None, halt, lambda *_: j, True)
+            except cv.Stopped:
+                raise ValueError("Stopped, because your video is being made.")
+            finally:
+                self.hurry -= 1
+        return {"file": name}
+
+    def takes(self, body):
+        """Other takes of the two lines at a join, and whether the joins would be smooth with them."""
+        with self.lock:
+            pieces, n = self.find_join(self.rows, str(body["id"]))
+            by, found = {r["id"]: r for r in self.rows}, []
+            for side, line in (("before", by[pieces[n - 1]["ids"][-1]]), ("after", by[pieces[n]["ids"][0]])):
+                if not line["text"]:
+                    continue
+                others = [r for r in self.rows if r["group"] == line["group"] and r["text"] and not r["keep"]
+                          and r["why"] != "broken try" and r["e"] - r["s"] > 0.6 * (line["e"] - line["s"])]
+                for r in others[-3:]:               # the latest takes are usually the best
+                    rows = [dict(x, keep=x is r) if x["group"] == line["group"] and x["text"] else x for x in self.rows]
+                    new = cv.plan(rows, self.length, self.fps, self.opts)
+                    at = next((i for i, x in enumerate(new) if r["id"] in x["ids"]), None)
+                    if at is None:
+                        continue
+                    states = [self.join_state(new[i], new[i + 1], True) for i in (at - 1, at) if 0 <= i < len(new) - 1]
+                    worst = next((s for s in ("wait", "abrupt", "unknown") if s in states), "smooth")
+                    found.append({"id": r["id"], "side": side, "text": r["text"], "s": r["s"], "e": r["e"], "state": worst})
+        return {"takes": found}
 
     def data(self):
         db, limit = cv.loudness(self.audio)
         lo, hi = float(min(db)), float(max(db))
         wave = [round(100 * (float(x) - lo) / max(1.0, hi - lo)) for x in db]
         return {"name": self.video.name, "duration": self.length, "fps": self.fps, "width": cv.WIDTH, "height": cv.HEIGHT,
-                "rows": self.rows, "opts": self.opts, "defaultBright": self.default_bright, "wave": wave,
+                "rows": self.rows, "opts": self.opts, "defaultBright": self.default_bright, "zoom": cv.ZOOM, "wave": wave,
                 "app": self.app}
 
     def plan(self, body):
@@ -107,8 +243,9 @@ class Editor:
             part = self.edit.with_name(self.edit.name + ".part")
             part.write_text(json.dumps({"made": cv.FIRST_CUT, "rows": rows, "opts": opts}, ensure_ascii=False, indent=1), encoding="utf-8")
             os.replace(part, self.edit)
-        return {"pieces": [{"a": p["a"] / self.fps, "b": p["b"] / self.fps, "ids": p["ids"], "hard": p["hard"]}
-                           for p in pieces]}
+            joins = self.joins(pieces, True)
+        return {"joins": joins, "pieces": [{"a": p["a"] / self.fps, "b": p["b"] / self.fps, "ids": p["ids"], "hard": p["hard"],
+                                            "zoom": 0 if p["hard"] or not i else p["zoom"]} for i, p in enumerate(pieces)]}
 
     def start(self, body):
         self.save(body)
@@ -130,8 +267,10 @@ class Editor:
             def progress(x):
                 job["part"] = x
                 print(f"\r  making the video... {int(100 * x)}%", end="", flush=True)
-            job["seconds"] = cv.render(self.ff, self.video, self.audio, pieces, self.num, self.den, self.total, self.hdr,
-                                       out, self.tmp, opts, progress, self.stop.is_set)
+            with self.heavy:
+                job["seconds"] = cv.render(self.ff, self.video, self.audio, pieces, self.num, self.den, self.total, self.hdr,
+                                           out, self.tmp, opts, progress, self.stop.is_set,
+                                           lambda p, q: self.decide(p, q, self.stop.is_set))
             job["state"] = "done"
             print(f"\nDONE: {out}")
         except cv.Stopped:
@@ -204,6 +343,8 @@ def handler(ed):
                      "/data": lambda: self.reply(200, ed.data()),
                      "/app.ico": lambda: self.reply(200, (cv.TOOL / "app.ico").read_bytes(), "image/x-icon"),
                      "/status": lambda: self.reply(200, {"preview": ed.preview_state, "job": ed.job}),
+                     "/joins": lambda: self.reply(200, ed.joins_now()),
+                     "/clip.mp4": self.send_clip,
                      "/preview.mp4": lambda: self.send_video(ed.preview),
                      "/finished.mp4": self.send_finished})
 
@@ -211,6 +352,13 @@ def handler(ed):
             name = (parse_qs(urlparse(self.path).query).get("f") or [""])[0]
             if ed.job["state"] == "done" and name == ed.job["file"]:
                 return self.send_video(ed.finished / ed.job["file"])
+            self.reply(404, {"error": "not found"})
+
+        def send_clip(self):
+            name = (parse_qs(urlparse(self.path).query).get("f") or [""])[0]
+            path = Path(ed.tmp) / "joins" / name
+            if re.fullmatch(r"[0-9a-f]{20}\.mp4", name) and path.is_file():
+                return self.send_video(path)
             self.reply(404, {"error": "not found"})
 
         def do_POST(self):
@@ -235,6 +383,7 @@ def handler(ed):
                 self.reply(200, {})
 
             self.go({"/save": lambda: self.reply(200, ed.save(body())), "/make": lambda: self.reply(200, ed.start(body())),
+                     "/clip": lambda: self.reply(200, ed.clip(body())), "/takes": lambda: self.reply(200, ed.takes(body())),
                      "/reset": reset, "/folder": folder, "/stop": stop})
 
         def go(self, routes):

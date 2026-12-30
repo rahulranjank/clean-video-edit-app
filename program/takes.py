@@ -2,7 +2,7 @@
 
 Every spoken piece (speech between two pauses) is heard on its own. This file cleans up what was heard,
 finds pieces that were said again later, and keeps the last complete take of each line."""
-import difflib, unicodedata
+import difflib, re, unicodedata
 
 LOOK_AHEAD = 150         # look for a repeat of a line this many seconds ahead
 SAID_AGAIN = 0.70        # how much of a line must come back later before the earlier one is dropped
@@ -16,6 +16,46 @@ JOINERS = {"और", "तो", "कि", "की", "फिर", "लेकिन
 def norm(text):
     text = unicodedata.normalize("NFD", text.lower()).replace("\u093c", "")
     return "".join(c for c in text if unicodedata.category(c)[0] in "LMN")
+
+
+NUMBERS = """एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस
+इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस
+अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास""".split()
+THOUSAND = re.compile("(ह|व)ज(ा)?र(े)?")          # hazaar, also as it is often misheard
+
+
+def bones(word):
+    """A word without vowel signs and doubled letters: the spelling of numbers changes from one try to the next."""
+    word = "".join(c for c in word.replace("ई", "इ") if unicodedata.category(c)[0] in "LN" and c != "अ")
+    return re.sub(r"(.)\1+", r"\1", word)
+
+
+def years(toks):
+    """A year is heard as "2027" in one try and as words in the next. Write both as digits, to compare them."""
+    out, i = [], 0
+    while i < len(toks):
+        t, used = toks[i], 0
+        if t == "दो" and i + 1 < len(toks) and THOUSAND.fullmatch(toks[i + 1]):
+            used = 2
+        elif t.startswith("दो") and (THOUSAND.fullmatch(t[2:]) or t == "दोजरे"):
+            used = 1
+        rest = toks[i + used] if used and i + used < len(toks) else ""
+        number = int(rest) if re.fullmatch("[0-9]{1,2}", rest) else 0
+        if rest and not number:
+            like = [difflib.SequenceMatcher(None, bones(rest), bones(norm(n)), autojunk=False).ratio() for n in NUMBERS]
+            number = like.index(max(like)) + 1 if max(like) >= 0.8 else 0
+        if number:
+            out.append(str(2000 + number))
+            i += used + 1
+        else:
+            out.append(t)
+            i += 1
+    return out
+
+
+def noise(word):
+    """One letter over and over, like "ooooo": the model writes this for a sound that is not speech."""
+    return len(word) >= 4 and len(set(word)) == 1
 
 
 def same(a, b):
@@ -53,7 +93,7 @@ def starts_like(a, b):
 
 def clean_words(words, sure, end):
     """Take out what the model makes up in silence: words with no length, loops and doubled lines."""
-    words = [w for w in words if norm(w["w"])]
+    words = [w for w in words if norm(w["w"]) and not noise(norm(w["w"]))]
     heard = len(words)
     while words and (norm(words[-1]["w"]) in JUNK or words[-1]["s"] >= end - 0.02 or words[-1]["e"] - words[-1]["s"] < 0.03):
         words.pop()
@@ -135,21 +175,23 @@ def pick(units):
             b = units[j]
             if b["s"] - a["e"] > LOOK_AHEAD:
                 break
+            said, again_said = years(a["tok"]), years(b["tok"])
             after = list(b["tok"])                  # the next try may be spread over a few pieces
             for k in talk[y + 1:y + 3]:
                 if len(after) < 1.3 * len(a["tok"]) + 2:
                     after += units[k]["tok"]
-            opening = starts_like(a["tok"], b["tok"])
+            after = years(after)
+            opening = starts_like(said, again_said)
             if len(a["tok"]) <= 2:
                 again = found(a["tok"], b["tok"][:len(a["tok"]) + 1]) >= 0.6 and y - x <= 3
             else:
-                size = len("".join(b["tok"])) / len("".join(a["tok"]))
-                again = (opening and found(a["tok"], after) >= SAID_AGAIN) or found(a["tok"], b["tok"]) >= 0.8 or \
-                    (size >= 0.58 and likeness(a["tok"], b["tok"]) >= (SAME_OPENING if opening else NO_OPENING))
+                size = len("".join(again_said)) / len("".join(said))
+                again = (opening and found(said, after) >= SAID_AGAIN) or found(said, again_said) >= 0.8 or \
+                    (size >= 0.58 and likeness(said, again_said) >= (SAME_OPENING if opening else NO_OPENING))
             if again:
                 a.update(keep=False, why="said again later")
                 join_group(units, i, j)
-                if opening or likeness(a["tok"], b["tok"]) >= 0.7:     # broken bits between two tries of the same line
+                if opening or likeness(said, again_said) >= 0.7:     # broken bits between two tries of the same line
                     rest = [t for k in talk[y:y + 5] for t in units[k]["tok"]]
                     for k in talk[x + 1:y]:
                         c = units[k]

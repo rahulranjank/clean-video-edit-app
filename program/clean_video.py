@@ -14,24 +14,27 @@ import takes
 # ---------------- SETTINGS: change these if you like ----------------
 LANGUAGE = "hi"          # "hi" Hindi/Hinglish, "en" English
 MODEL = "deepdml/faster-whisper-large-v3-turbo-ct2"   # slow PC? use "small"
-BRIGHTNESS_HDR = 0.80    # starting brightness for iPhone HDR video. 1.00 = brighter, 0.70 = darker
+BRIGHTNESS_HDR = 1.00    # starting brightness for iPhone HDR video. 1.00 = brighter, 0.70 = darker
 BRIGHTNESS_SDR = 1.00    # starting brightness for normal video
 MAX_PAUSE = 0.50         # pauses shorter than this stay, so there are fewer cuts (seconds)
-PAD_BEFORE = 0.08        # kept before the first word of a line
-PAD_AFTER = 0.14         # kept after the last word of a line
+PAD_BEFORE = 0.05        # kept before the first word of a line
+PAD_AFTER = 0.08         # kept after the last word of a line
 SMOOTH = 0.30            # length of the smooth join. 0 = plain cut
 SHORT_SIDE = 1080        # 1080 = Full HD, vertical or wide. The shape follows your video
 QUALITY = 17             # lower = better quality and bigger file
 # --------------------------------------------------------------------
 LOCKED_MODEL = {"deepdml/faster-whisper-large-v3-turbo-ct2": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8"}   # exact copy
-FIRST_CUT = 2            # goes up when the automatic choice changes
+FIRST_CUT = 4            # goes up when the automatic choice changes
 SPEED = "veryfast"       # "medium" = smaller file, but much slower to save
-LIMITS = {"smooth": (0.0, 0.4), "pause": (0.1, 0.8), "bright": (0.5, 1.5), "colour": (0.5, 1.5)}
+ZOOM = 0.12              # "small zoom" on a join: how much closer the picture starts. It moves back slowly
+LIMITS = {"smooth": (0.0, 0.4), "pause": (0.04, 0.8), "bright": (0.5, 1.5), "colour": (0.5, 1.5)}
 CLASH = 22               # colour difference above which two places are never faded into each other
 SOLID = 9                # smallest solid shape that counts, in 1/8 pixels
+LIKELY = 20              # difficult joins: how many of the most likely matches get the full, slow check
 MAX_CLASH = 0.30         # if more of the picture than this clashes, use a plain cut
 MAX_FACE = 0.02          # the same for the upper part, where the face is
 WIDTH, HEIGHT = 1080, 1920   # set from the video in main()
+JOIN_LIMITS = {"zoom": (0.03, 0.25), "smooth": (0.05, 0.4), "pause": (0.04, 0.8)}   # settings of a single join
 PROGRAM = Path(__file__).resolve().parent      # the code
 TOOL = PROGRAM.parent                          # the main folder, with your videos
 DEFAULTS = {"smooth": SMOOTH, "pause": PAD_AFTER, "match": True, "bright": 1.0, "colour": 1.0}
@@ -221,7 +224,8 @@ def plan(rows, duration, fps, opts=None):
     """KEEP rows, in the order they are listed -> pieces (in frames).
 
     a, b: the piece. s, e: where its speech starts and ends. lo, hi: how far the picture
-    may be borrowed on each side without showing other speech."""
+    may be borrowed on each side without showing other speech.
+    A row can have its own join settings: zoom and smooth for the join before it, pause after it."""
     o = dict(DEFAULTS, **(opts or {}))
     total = int(duration * fps)
     pieces, previous = [], None
@@ -233,7 +237,7 @@ def plan(rows, duration, fps, opts=None):
         before = max([q["e"] for q in others if q["e"] <= s + 0.02], default=0.0)
         after = min([q["s"] for q in others if q["s"] >= e - 0.02], default=duration)
         before, after = min(before, s), max(after, e)
-        start, end = max(0, s - PAD_BEFORE, before), min(duration, e + o["pause"], after)
+        start, end = max(0, s - PAD_BEFORE, before), min(duration, e + (r.get("pause") or o["pause"]), after)
         same_shot = previous and not r.get("split") and previous["s"] <= s and (
             s <= previous["e"] + 0.02 or (abs(before - previous["e"]) < 0.021 and s - before <= MAX_PAUSE))
         if same_shot:
@@ -242,7 +246,8 @@ def plan(rows, duration, fps, opts=None):
             if e < previous["e"]:
                 continue
         else:
-            pc = {"ids": [r["id"]], "hard": bool(r.get("hard")), "a": round(start * fps),
+            pc = {"ids": [r["id"]], "hard": bool(r.get("hard")), "zoom": r.get("zoom") or 0.0,
+                  "smooth": r.get("smooth") or o["smooth"], "a": round(start * fps),
                   "s": round(s * fps), "lo": round(before * fps)}
             pieces.append(pc)
         pc["b"] = min(total, round(end * fps))
@@ -258,7 +263,8 @@ def tone_map(hdr):
             "zscale=p=bt709", "tonemap=mobius:desat=0", "zscale=t=bt709:m=bt709:r=tv", "format=yuv420p"]
 
 
-def video_filter(num, den, hdr, o):
+def video_filter(num, den, hdr, o, raw=False):
+    """raw: leave the picture as the video stores it (yuv420p). Only the joins need real colours, so this is faster."""
     f = [f"fps={num}/{den}", "scale=iw*sar:ih,setsar=1",
          f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase:flags=lanczos",
          f"crop={WIDTH}:{HEIGHT}"]
@@ -266,27 +272,63 @@ def video_filter(num, den, hdr, o):
         f += tone_map(hdr)
     if o["bright"] != 1 or o["colour"] != 1:
         f.append(f"eq=gamma={o['bright']:.3f}:saturation={o['colour']:.3f}")
+    if raw:
+        return ",".join(f + ["scale=in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv", "format=yuv420p"])
     return ",".join(f + ["scale=in_color_matrix=bt709", "format=bgr24"])
+
+
+TO_BGR = ((1.164384, 2.112402, 0.0, -289.017566), (1.164384, -0.213249, -0.532909, 76.878080),
+          (1.164384, 0.0, 1.792741, -248.100994))
+TO_YUV = ((0.062007, 0.614231, 0.182586, 16.0), (0.439216, -0.338572, -0.100644, 128.0),
+          (-0.040274, -0.398942, 0.439216, 128.0))
+
+
+def planes(raw):
+    """The three parts of a stored picture: light, and two half-size colour parts."""
+    a, b = WIDTH * HEIGHT, WIDTH * HEIGHT // 4
+    return (raw[:a].reshape(HEIGHT, WIDTH), raw[a:a + b].reshape(HEIGHT // 2, WIDTH // 2),
+            raw[a + b:].reshape(HEIGHT // 2, WIDTH // 2))
+
+
+def raw_to_bgr(raw):
+    import cv2, numpy as np
+    y, u, v = planes(raw)
+    u, v = (cv2.resize(x, (WIDTH, HEIGHT), interpolation=cv2.INTER_LINEAR) for x in (u, v))
+    out = cv2.transform(cv2.merge((y, u, v)).astype(np.float32), np.float32(TO_BGR))
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+def bgr_to_raw(img):
+    import cv2, numpy as np
+    out = cv2.transform(img.astype(np.float32), np.float32(TO_YUV))
+    small = cv2.resize(out[..., 1:], (WIDTH // 2, HEIGHT // 2), interpolation=cv2.INTER_AREA)
+    whole = np.concatenate((out[..., 0].ravel(), small[..., 0].ravel(), small[..., 1].ravel()))
+    return np.clip(whole + 0.5, 0, 255).astype(np.uint8)
 
 
 def read_frames(ff, video, first, count, num, den, vf):
     import numpy as np
-    size = WIDTH * HEIGHT * 3
+    raw_kind = vf.endswith("yuv420p")
+    size = WIDTH * HEIGHT * 3 // (2 if raw_kind else 1)
     with tempfile.TemporaryFile() as err:
         p = subprocess.Popen([ff, "-v", "error", "-ss", f"{max(0, first * den / num - 0.005):.6f}", "-i", str(video),
                               "-map", "0:v:0", "-an", "-vf", vf, "-frames:v", str(count),
                               "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=err)
         last = None
-        for _ in range(count):
-            raw = p.stdout.read(size)
-            if len(raw) == size:
-                last = np.frombuffer(raw, np.uint8).reshape(HEIGHT, WIDTH, 3)
-            elif last is None:
-                err.seek(0)
-                sys.exit("Could not read the picture:\n" + err.read().decode("utf-8", "replace"))
-            yield last                              # a missing end frame repeats the last one
-        p.stdout.close()
-        p.wait()
+        try:
+            for _ in range(count):
+                raw = p.stdout.read(size)
+                if len(raw) == size:
+                    last = np.frombuffer(raw, np.uint8)
+                    last = last if raw_kind else last.reshape(HEIGHT, WIDTH, 3)
+                elif last is None:
+                    err.seek(0)
+                    sys.exit("Could not read the picture:\n" + err.read().decode("utf-8", "replace"))
+                yield last                          # a missing end frame repeats the last one
+        finally:                                    # also when it is stopped early, or the video stays "in use"
+            p.stdout.close()
+            p.kill()
+            p.wait()
 
 
 class Morph:
@@ -305,20 +347,44 @@ class Morph:
         return cv.resize(f, (WIDTH, HEIGHT)) * 2
 
     def warp(self, img, f, t):
-        return self.cv.remap(img, self.x + f[..., 0] * t, self.y + f[..., 1] * t,
-                             self.cv.INTER_LINEAR, borderMode=self.cv.BORDER_REPLICATE)
+        cv = self.cv
+        fx, fy = cv.split(f)
+        return cv.remap(img, cv.scaleAdd(fx, t, self.x), cv.scaleAdd(fy, t, self.y),
+                        cv.INTER_LINEAR, borderMode=cv.BORDER_REPLICATE)
 
     def clash(self, a, b, fa, fb):
         """1 where the two pictures do not fit together even after warping (moved hands), 0 where they do."""
         cv, np = self.cv, self.np
         x, y = self.warp(a, fa, 0.5), self.warp(b, fb, 0.5)
         size = (WIDTH // 8, HEIGHT // 8)
-        d = cv.resize(np.abs(x.astype(np.float32) - y).max(axis=2), size, interpolation=cv.INTER_AREA)
+        blue, green, red = cv.split(cv.absdiff(x, y))
+        d = cv.resize(cv.max(cv.max(blue, green), red).astype(np.float32), size, interpolation=cv.INTER_AREA)
         bad = (cv.blur(d, (5, 5)) > CLASH).astype(np.uint8)
         # thin edges (hair, cap, collar) blend well: only solid shapes, like a hand, count
         bad = cv.morphologyEx(bad, cv.MORPH_OPEN, cv.getStructuringElement(cv.MORPH_ELLIPSE, (SOLID, SOLID)))
         bad = cv.morphologyEx(bad, cv.MORPH_CLOSE, np.ones((9, 9), np.uint8))
         return cv.dilate(bad, np.ones((9, 9), np.uint8))
+
+    def rank(self, outs, ins):
+        """All pairs of an outgoing and an incoming picture, best first, judged quickly on quarter-size pictures."""
+        cv, np = self.cv, self.np
+        w, h = WIDTH // 4, HEIGHT // 4
+        dis = cv.DISOpticalFlow_create(cv.DISOPTICAL_FLOW_PRESET_FAST)
+        x, y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+        half = lambda i, f: cv.remap(i, x + f[..., 0] / 2, y + f[..., 1] / 2, cv.INTER_LINEAR, borderMode=cv.BORDER_REPLICATE)
+        flow = lambda p, q: cv.GaussianBlur(dis.calc(p, q, None), (0, 0), 2.5)
+        small = [[cv.resize(i, (w, h), interpolation=cv.INTER_AREA) for i in group] for group in (outs, ins)]
+        grey = [[cv.cvtColor(i, cv.COLOR_BGR2GRAY) for i in group] for group in small]
+        found = []
+        for m in range(len(outs)):
+            for n in range(len(ins)):
+                a, b = grey[0][m], grey[1][n]
+                d = cv.absdiff(half(small[0][m], flow(b, a)), half(small[1][n], flow(a, b))).max(axis=2)
+                d = cv.blur(cv.resize(d, (WIDTH // 8, HEIGHT // 8), interpolation=cv.INTER_AREA), (5, 5))
+                bad = cv.dilate(cv.morphologyEx((d > CLASH).astype(np.uint8), cv.MORPH_OPEN,
+                                cv.getStructuringElement(cv.MORPH_ELLIPSE, (SOLID, SOLID))), np.ones((9, 9), np.uint8))
+                found.append((10 * float(bad[:int(bad.shape[0] * 0.55)].mean()) + float(bad.mean()), m, n))
+        return [(m, n) for _, m, n in sorted(found)]
 
     def __call__(self, a, b, t):
         cv, np = self.cv, self.np
@@ -329,18 +395,24 @@ class Morph:
         if not bad.any():
             return mixed
         # moved hands are never mixed: they switch from one picture to the other in a single frame
-        m = cv.resize(cv.GaussianBlur(bad.astype(np.float32), (0, 0), 1.6), (WIDTH, HEIGHT))[..., None]
-        return (mixed * (1 - m) + (a if t < 0.5 else b) * m).round().astype(np.uint8)
+        m = cv.resize(cv.GaussianBlur(bad.astype(np.float32), (0, 0), 1.6), (WIDTH, HEIGHT))
+        x, y, w, h = cv.boundingRect((m > 0).astype(np.uint8))      # only this part changes
+        part, m = np.s_[y:y + h, x:x + w], m[y:y + h, x:x + w, None]
+        mixed[part] = (mixed[part] * (1 - m) + (a if t < 0.5 else b)[part] * m).round().astype(np.uint8)
+        return mixed
 
 
 def pick_frames(ff, video, wanted, num, den, vf):
     """The wanted frame numbers, which only ever go up, in one pass over the video."""
     source = read_frames(ff, video, wanted[0], wanted[-1] - wanted[0] + 1, num, den, vf)
     at, frame = wanted[0] - 1, None
-    for f in wanted:
-        while at < f:
-            frame, at = next(source), at + 1
-        yield frame
+    try:
+        for f in wanted:
+            while at < f:
+                frame, at = next(source), at + 1
+            yield frame
+    finally:
+        source.close()
 
 
 def small_frames(ff, video, first, count, num, den):
@@ -354,7 +426,18 @@ def small_frames(ff, video, first, count, num, den):
     return np.frombuffer(raw[:got * w * h], np.uint8).reshape(got, h, w).astype(np.float32)
 
 
-def make_join(ff, video, p, q, num, den, o, vf, morph):
+def set_length(j, smooth, fps):
+    """How many frames on each side of the join are blended. 0 = plain cut."""
+    j["half"] = min(round(smooth * fps / 2), j["wo"], j["wi"]) if j["fits"] and smooth > 0 else 0
+    return j
+
+
+def is_smooth(q, o):
+    """Should the join before piece q be smooth, if the pictures fit? A plain cut or a zoom never is."""
+    return not q["hard"] and not q.get("zoom") and q.get("smooth", o["smooth"]) > 0
+
+
+def make_join(ff, video, p, q, num, den, o, vf, morph, halt=None):
     """How the picture crosses from piece p to piece q. The sound is not touched.
 
     In the silence around the join the picture may run a little faster, to reach a moment where the
@@ -364,9 +447,9 @@ def make_join(ff, video, p, q, num, den, o, vf, morph):
     fps = num / den
     wo = min(max(p["b"] - p["e"], round(0.13 * fps)), (p["b"] - p["a"]) // 2)
     wi = min(max(q["s"] - q["a"], round(0.13 * fps)), (q["b"] - q["a"]) // 2)
-    j = {"wo": wo, "wi": wi, "out": p["b"], "in": q["a"], "half": 0, "clash": 0.0, "face": 0.0,
+    j = {"wo": wo, "wi": wi, "out": p["b"], "in": q["a"], "half": 0, "fits": False, "clash": 0.0, "face": 0.0,
          "p": p["b"], "q": q["a"], "hi": max(p["hi"], p["b"]), "lo": min(q["lo"], q["a"])}
-    if q["hard"] or wo < 2 or wi < 2 or o["smooth"] <= 0:
+    if not is_smooth(q, o) or wo < 2 or wi < 2:
         return j
     if o["match"]:
         start, stop = p["b"] - wo, q["a"] + wi
@@ -384,21 +467,20 @@ def make_join(ff, video, p, q, num, den, o, vf, morph):
                     best = (cost, o_lo + x, i_lo + y)
         if best:
             j["out"], j["in"] = best[1], best[2]
-    want = min(round(o["smooth"] * fps / 2), wo, wi)
     a, b = (next(read_frames(ff, video, f, 1, num, den, vf)) for f in (out_frame(j, 0), in_frame(j, 0)))
     bad = morph.clash(a, b, morph.flow(b, a), morph.flow(a, b))
     j["clash"], j["face"] = float(bad.mean()), float(bad[:int(bad.shape[0] * 0.55)].mean())
     if j["clash"] <= MAX_CLASH and j["face"] <= MAX_FACE:
-        j["half"] = want
+        j["fits"] = True
     elif o["match"]:
-        return second_try(ff, video, p, q, num, den, o, vf, morph, j)
-    return j                                        # otherwise a plain cut, still at the best matching pose
+        second_try(ff, video, p, q, num, den, vf, morph, j, halt)
+    return set_length(j, q.get("smooth", o["smooth"]), fps)                                        # otherwise a plain cut, still at the best matching pose
 
 
-def second_try(ff, video, p, q, num, den, o, vf, morph, j):
+def second_try(ff, video, p, q, num, den, vf, morph, j, halt=None):
     """The best match on small pictures would be a plain cut. Look again, at full size, for the moment
     where the head fits best. It may start a few frames before the last word ends, because the head
-    often moves away right after it. Returns j unchanged if nothing fits."""
+    often moves away right after it. Leaves j unchanged if nothing fits."""
     fps = num / den
     wo = min(j["wo"] + max(1, round(0.13 * fps)), (p["b"] - p["a"]) // 2)
     wi, start, stop = j["wi"], p["b"] - wo, q["a"] + j["wi"]
@@ -407,22 +489,25 @@ def second_try(ff, video, p, q, num, den, o, vf, morph, j):
     i_lo, i_hi = min(q["a"], max(j["lo"], stop - 5 * wi)), stop - (wi + 1) // 2
     outs, ins = list(range(o_lo, o_hi + 1, step))[:10], list(range(i_hi, i_lo - 1, -step))[:10][::-1]
     into = [f.copy() for f in pick_frames(ff, video, ins, num, den, vf)]
+    from_ = [f.copy() for f in pick_frames(ff, video, outs, num, den, vf)]
     best = None
-    for x, a in zip(outs, pick_frames(ff, video, outs, num, den, vf)):
-        for y, b in zip(ins, into):
-            bad = morph.clash(a, b, morph.flow(b, a), morph.flow(a, b))
-            clash, face = float(bad.mean()), float(bad[:int(bad.shape[0] * 0.55)].mean())
-            if clash > MAX_CLASH or face > MAX_FACE:
-                continue
-            rush = max(1, (x - start) / wo) + max(1, (stop - y) / wi) - 2
-            cost = 10 * face + clash + 0.01 * rush
-            if best is None or cost < best[0]:
-                best = (cost, x, y, clash, face)
+    for tried, (m, n) in enumerate(morph.rank(from_, into)):    # the full check is slow: start with the most likely pairs
+        if best and tried >= LIKELY:
+            break
+        if halt and halt():
+            raise Stopped()
+        x, y, a, b = outs[m], ins[n], from_[m], into[n]
+        bad = morph.clash(a, b, morph.flow(b, a), morph.flow(a, b))
+        clash, face = float(bad.mean()), float(bad[:int(bad.shape[0] * 0.55)].mean())
+        if clash > MAX_CLASH or face > MAX_FACE:
+            continue
+        rush = max(1, (x - start) / wo) + max(1, (stop - y) / wi) - 2
+        cost = 10 * face + clash + 0.01 * rush
+        if best is None or cost < best[0]:
+            best = (cost, x, y, clash, face)
     if best:
-        j.update(wo=wo, out=best[1], clash=best[3], face=best[4],
-                 half=min(round(o["smooth"] * fps / 2), wo, wi))
+        j.update(wo=wo, out=best[1], clash=best[3], face=best[4], fits=True)
         j["in"] = best[2]
-    return j
 
 
 def out_frame(j, t):
@@ -446,23 +531,39 @@ class Stopped(Exception):
     pass
 
 
-def render(ff, video, audio, pieces, num, den, total, hdr, out, tmp, opts=None, progress=None, stop=None):
+def closer(frame, amount):
+    """The stored picture moved in a little, towards the face."""
+    import cv2, numpy as np
+    k, parts = 1 + amount, []
+    for part in planes(frame):
+        h, w = part.shape
+        x, y = w * 0.5 - 0.5, h * 0.4 - 0.5
+        parts.append(cv2.warpAffine(part, np.float32([[k, 0, x - k * x], [0, k, y - k * y]]), (w, h),
+                                    flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).ravel())
+    return np.concatenate(parts)
+
+
+def render(ff, video, audio, pieces, num, den, total, hdr, out, tmp, opts=None, progress=None, stop=None,
+           decide=None, small=False):
+    """decide(p, q): a join that was worked out before. small: a quick half-size file, to look at one join."""
     import numpy as np
     o = dict(DEFAULTS, **(opts or {}))
     fps, vf = num / den, video_filter(num, den, hdr, o)
     report = progress or (lambda x: print(f"\r  making the video... {int(100 * x)}%", end="", flush=True))
-    smooth = o["smooth"] > 0 and len(pieces) > 1
+    smooth = any(is_smooth(q, o) for q in pieces[1:])
     base = 0.12 if smooth else 0.0
     morph, joins = Morph() if smooth else None, []
+    zooms = [0.0] + [0.0 if q["hard"] else q.get("zoom") or 0.0 for q in pieces[1:]]
     for n, (p, q) in enumerate(zip(pieces, pieces[1:])):
         if stop and stop():
             raise Stopped()
-        joins.append(make_join(ff, video, p, q, num, den, o, vf, morph))
+        joins.append(decide(p, q) if decide else make_join(ff, video, p, q, num, den, o, vf, morph, stop))
         report(base * (n + 1) / (len(pieces) - 1))
-    if joins:
-        done = sum(1 for x in joins if x["half"])
-        print(f"\n  joins: {done} smooth, {len(joins) - done} plain")
+    if joins and not small:
+        done, near = sum(1 for x in joins if x["half"]), sum(1 for z in zooms if z)
+        print(f"\n  joins: {done} smooth, {near} zoom, {len(joins) - done - near} plain")
     cuts = [(p["a"], p["b"]) for p in pieces]
+    vf = video_filter(num, den, hdr, o, True)       # from here on the picture stays as it is stored
     # sound: cut only, 10 ms fades
     parts, fade, done = [], 480, 0
     ramp = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
@@ -482,11 +583,11 @@ def render(ff, video, audio, pieces, num, den, total, hdr, out, tmp, opts=None, 
         w.writeframes(np.concatenate(parts).tobytes())
 
     unfinished = out.with_name(out.stem + ".unfinished.mp4")
-    enc = subprocess.Popen([ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{WIDTH}x{HEIGHT}",
+    enc = subprocess.Popen([ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{WIDTH}x{HEIGHT}",
                             "-r", f"{num}/{den}", "-i", "-", "-i", str(wav), "-vf",
-                            "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:"
+                            ("scale=iw/2:-2," if small else "") + "setparams=color_primaries=bt709:"
                             "color_trc=bt709:colorspace=bt709:range=tv", "-c:v", "libx264",
-                            "-crf", str(QUALITY), "-preset", SPEED, "-colorspace", "bt709", "-color_primaries",
+                            "-crf", str(QUALITY), "-preset", "ultrafast" if small else SPEED, "-colorspace", "bt709", "-color_primaries",
                             "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k",
                             "-movflags", "+faststart", str(unfinished)], stdin=subprocess.PIPE)
     try:
@@ -499,9 +600,13 @@ def render(ff, video, audio, pieces, num, den, total, hdr, out, tmp, opts=None, 
             wanted = [in_frame(before, f - a) if before and f - a <= before["wi"] else
                       out_frame(after, f - b) if after and f - b >= -after["wo"] else f for f in range(first, last)]
             new_tail = []
+            # a zoom is back to normal before the next join begins, so that join is not disturbed
+            rest = max(1, pieces[i].get("full", b - a) - (after["wo"] + hout if after else 0))
             for k, frame in enumerate(pick_frames(ff, video, wanted, num, den, vf)):
                 if k < 2 * hin:                     # inside the join coming in
-                    frame = morph(tail[k], frame, (k + 1) / (2 * hin + 1))
+                    frame = bgr_to_raw(morph(raw_to_bgr(tail[k]), raw_to_bgr(frame), (k + 1) / (2 * hin + 1)))
+                elif zooms[i] and k < rest:
+                    frame = closer(frame, zooms[i] * (1 + np.cos(np.pi * k / rest)) / 2)
                 if first + k >= b - hout:           # save for the next join
                     new_tail.append(frame)
                     continue
