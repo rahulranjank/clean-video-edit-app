@@ -1,0 +1,10 @@
+raw-videos/*
+finished-videos/*
+editor-files/
+__pycache__/
+versions/in-use.txt
+versions/unfinished-*
+*.part
+*.new
+!raw-videos/.gitkeep
+!finished-videos/.gitkeep

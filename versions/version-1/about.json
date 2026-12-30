@@ -1,0 +1,20 @@
+{
+ "number": 1,
+ "date": "30 Dec 2026",
+ "note": "Clean first cut, app with its own icon, smooth joins, start fresh button",
+ "files": {
+  "1_INSTALL_App.bat": "fcb441dda6e35874b997affca72b91d7aa964780dd85e9024355c120b8d2ed8d",
+  "2_DROP_VIDEO_HERE.bat": "eecddc900f5242cad12bd6d10db5db5ecb3edbe53926a39ea8ad52baeb20ce6c",
+  "3_DELETE_OLD_VIDEOS.bat": "dcba69d92c6f5804240a334f8e63c670aeaa9b84c3cdd34e9519ca6872f8eb7e",
+  "HOW_TO_USE.txt": "443377933a643c5ed77d8477a842fa8ee17da66789e826d19fa7a2451320047f",
+  "app.py": "f19e024ad90bf2d47004e805dc80b646a47ded5e3054e330c33b0d1f5317b863",
+  "clean_video.py": "1acad96d12f116dff6a92ed0805a3dce938cb6d88edc87b73923a495f6759241",
+  "delete_old_videos.py": "940351724ab58d05b908dc04c044ad4171a58c0ef1b5cbeb6ec8ad29e60b58a8",
+  "editor.html": "3416422d74de2cce9b149d660112910e69a1de6f5c5a1615adbe7dca7399dbee",
+  "editor.py": "19f15505acbe08b7dd90ce3b2eab6358982a73828d8c42401e6847a58fdf3a85",
+  "home.html": "683b4d9333cdd6ede76e1b4a4a4d624bdb06375ce4c198d6d4f1d04384c33a04",
+  "install.py": "7775dbe146469410afb295d978070279b8979b2540ab325b369693f0b41065ed",
+  "requirements.txt": "b3cc9ca44c54e6934e53ff288ae0998fc2ece81b21c66a99f63db2a299668def",
+  "takes.py": "f5e1f363472dd81047c82c3cd622449f7b37a9c72293a828ba24fa393cc11579"
+ }
+}

@@ -1,0 +1,11 @@
+@echo off
+where py >nul 2>nul
+if errorlevel 1 (
+  echo Python is not installed on this laptop.
+  echo Install it from the page that opens now, then double-click this file again.
+  start https://www.python.org/downloads/
+  pause
+  exit /b 1
+)
+py "%~dp0install.py"
+pause
